@@ -30,15 +30,28 @@ module Api
       # GET /api/v1/web_items/:id
       # One item with all its photos, for the website item details page.
       def web_item
-        item = Item.includes(:brand, :main_category, :item_condition, images_attachments: :blob)
+        item = Item.includes(:brand, :main_category, :sub_category, :item_type, :gender, :school,
+                             :item_condition, images_attachments: :blob,
+                             item_variants: [:size, :color, :condition])
                    .find_by(id: params[:id], deleted: false, status: [:active, :sold])
         return render json: { error: "Item not found" }, status: :not_found unless item
 
+        # Size / colour / condition can live on the item or on its variants
+        variants = item.item_variants.select(&:is_active)
+        from_variants = ->(assoc) { variants.map { |v| v.public_send(assoc)&.name }.compact.uniq.join(", ").presence }
+
+        base = web_item_json(item)
         render json: {
-          item: web_item_json(item).merge(
-            description: item.description,
-            condition:   item.item_condition&.name,
-            school_id:   item.school_id,
+          item: base.merge(
+            size:        base[:size]  || from_variants.call(:size),
+            color:       base[:color] || from_variants.call(:color),
+            condition:   item.item_condition&.name || from_variants.call(:condition),
+            description:  item.description,
+            sub_category: item.sub_category&.name,
+            item_type:    item.item_type&.name,
+            gender:       item.gender&.display_name.presence || item.gender&.name,
+            school_id:    item.school_id,
+            school_name:  item.school&.name&.sub(/\s*\(Demo\)\s*\z/i, ""),
             images:      item.all_image_urls
           )
         }, status: :ok
