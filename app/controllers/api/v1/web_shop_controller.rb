@@ -27,6 +27,26 @@ module Api
         render json: { error: "Could not load items" }, status: :internal_server_error
       end
 
+      # GET /api/v1/web_items/:id
+      # One item with all its photos, for the website item details page.
+      def web_item
+        item = Item.includes(:brand, :main_category, :item_condition, images_attachments: :blob)
+                   .find_by(id: params[:id], deleted: false, status: [:active, :sold])
+        return render json: { error: "Item not found" }, status: :not_found unless item
+
+        render json: {
+          item: web_item_json(item).merge(
+            description: item.description,
+            condition:   item.item_condition&.name,
+            school_id:   item.school_id,
+            images:      item.all_image_urls
+          )
+        }, status: :ok
+      rescue => e
+        Rails.logger.error "web_item error for item #{params[:id]}: #{e.message}"
+        render json: { error: "Could not load item" }, status: :internal_server_error
+      end
+
       private
 
       # Only what the website shows; no seller, shop or inventory details.
