@@ -56,7 +56,7 @@ class FirebaseTokenVerifier
   private
   
   def load_firebase_config
-    config_path = Rails.root.join('config/firebase-service-account.json')
+    config_path = Rails.root.join('config/firebase_service_account.json')
     
     unless File.exist?(config_path)
       Rails.logger.error "Firebase service account JSON not found at #{config_path}"

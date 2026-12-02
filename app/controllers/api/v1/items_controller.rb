@@ -5,18 +5,24 @@ module Api
       protect_from_forgery with: :null_session
       skip_before_action :verify_authenticity_token
 
-      before_action :set_item, only: [
-        :viewShopItem, :updateItem, :deleteItem,
-        :mark_as_sold, :add_images, :remove_image, :attach_images_by_url
-      ]
+   before_action :set_item, only: [
+  :viewShopItem, :updateItem, :deleteItem,
+  :mark_as_sold, :add_images, :remove_image
+]
 
       def index
-        items = Item.includes(
-          :main_category, :sub_category, :gender, :school,
-          :province, :location, :brand, :item_condition, :tags,
-          shop: :user,
-          item_variants: [:size, :color]
-        ).where(deleted: false, status: 'active')
+  items = Item.includes(
+    :main_category, :sub_category, :gender, :school,
+    :province, :location, :brand, :item_condition, :tags,
+    shop: :user,
+    item_variants: [:size, :color]
+  ).where(deleted: false, status: 'active')
+
+  # Hide items with no images, but keep demo/system items
+  with_images = ActiveStorage::Attachment
+                  .where(record_type: 'Item', name: 'images')
+                  .select(:record_id)
+  items = items.where(is_system: true).or(items.where(id: with_images))
 
         # SEARCH
         if params[:q].present?
@@ -182,6 +188,8 @@ module Api
 
           item = shop.items.new(item_params)
           item.item_type_id = nil
+          item_params[:status] = 'pending'
+          item.status = 'pending'
 
           if item.save
             Rails.logger.info "Item saved successfully: #{item.id}"
@@ -216,15 +224,20 @@ module Api
 
           image_urls = []
           if params[:item] && params[:item][:images].present?
-            begin
-              image_upload_results = ImageUploadService.upload_item_images(
-                item,
-                params[:item][:images]
-              )
-              image_urls = item.generate_item_image_urls
-            rescue => e
-              Rails.logger.error "Image upload error: #{e.message}"
+            results = ImageUploadService.upload_item_images(
+              item,
+              params[:item][:images]
+            )
+            failed = results.reject { |r| r[:success] }
+            if failed.any?
+              item.update!(deleted: true)   # don't leave orphan
+              return render json: {
+                success: false,
+                error: "Image upload failed: #{failed.map { |f| f[:error] }.join(', ')}"
+              }, status: :unprocessable_entity
             end
+            item.update!(status: 'active')
+            image_urls = item.generate_item_image_urls
           end
 
           # Bust home feed cache so new item + images appear immediately
@@ -348,18 +361,27 @@ module Api
           }, status: :unprocessable_entity
         end
 
-        begin
-          image_upload_results = ImageUploadService.upload_item_images(item, params[:images])
-          item.reload
-          image_urls = item.images.attached? ? item.generate_item_image_urls : []   # ── CHANGED
-          invalidate_home_feed_cache(item.school_id)
-          render json: {
-            success: true,
-            message: "Images added successfully",
-            total_images: item.images.count,
-            images: image_urls
-          }, status: :ok
-        rescue => e
+      begin
+  results = ImageUploadService.upload_item_images(item, params[:images])
+  failed = results.reject { |r| r[:success] }
+  if failed.any?
+    return render json: {
+      success: false,
+      error: "Image upload failed: #{failed.map { |f| f[:error] }.join(', ')}"
+    }, status: :unprocessable_entity
+  end
+
+  item.reload
+  item.update!(status: 'active') if item.status == 'pending' && item.images.attached?
+  image_urls = item.generate_item_image_urls
+  invalidate_home_feed_cache(item.school_id)
+  render json: {
+    success: true,
+    message: "Images added successfully",
+    total_images: item.images.count,
+    images: image_urls
+  }, status: :ok
+rescue => e
           Rails.logger.error "❌ Image upload failed: #{e.message}"
           render json: {
             success: false,
@@ -969,12 +991,10 @@ module Api
         end
       end
 
-      def invalidate_home_feed_cache(school_id)
-        return unless defined?($redis) && $redis && school_id.present?
-
-        $redis.keys("school:#{school_id}:user:*:home").each { |k| $redis.del(k) }
-        $redis.keys("school:#{school_id}:trending:*").each { |k| $redis.del(k) }
-      end
+     def invalidate_home_feed_cache(school_id)
+  return unless defined?($redis) && $redis && school_id.present?
+  $redis.scan_each(match: "school:#{school_id}:*") { |k| $redis.del(k) }
+end
 
       def update_item_attributes
         update_data = item_params_for_update.to_h

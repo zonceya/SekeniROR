@@ -21,7 +21,7 @@ default: &default
 
 development:
   <<: *default
-  database: sekeni  
+  database: skoolswap_staging  
   username: postgres
   password: 123456
   host: localhost
