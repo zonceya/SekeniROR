@@ -12,8 +12,7 @@ Rails.application.routes.draw do
       get '/schools', to: 'schools#index'
       get '/schools/:id', to: 'schools#show'
       get '/schools/:id/items', to: 'schools#items'
-      get '/schools/:id/web_items', to: 'schools#web_items'
-      
+      get '/schools/:id/web_items', to: 'web_shop#web_items'   # Website only
       # Brands
       get '/brands', to: 'brands#index'
       get '/brands/:id', to: 'brands#show'
