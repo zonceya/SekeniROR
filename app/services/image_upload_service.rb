@@ -36,13 +36,17 @@ class ImageUploadService
       extension = File.extname(file.original_filename || 'jpg').downcase
       key = "items/images/#{item.id}/#{SecureRandom.hex(12)}#{extension}"
 
+      require 'marcel'
+      content_type = Marcel::MimeType.for(file, name: file.original_filename, declared_type: file.content_type)
+      content_type = 'image/jpeg' unless content_type.to_s.start_with?('image/')
       # 4. Upload to R2
       s3_client = get_s3_client
       s3_client.put_object(
         bucket: ENV['R2_BUCKET_NAME'],
         key: key,
         body: file,
-        content_type: file.content_type || 'image/jpeg'
+        content_type: content_type,
+        cache_control: 'public, max-age=31536000, immutable'
       )
 
       Rails.logger.info "✅ Uploaded to R2: #{key}"
@@ -51,7 +55,7 @@ class ImageUploadService
       blob = ActiveStorage::Blob.create!(
         key: key,
         filename: file.original_filename || "image_#{index + 1}.jpg",
-        content_type: file.content_type || 'image/jpeg',
+        content_type: content_type,
         byte_size: file.size,
         checksum: checksum,
         service_name: 'r2'
@@ -62,7 +66,7 @@ class ImageUploadService
 
       Rails.logger.info "✅ Successfully attached image to item #{item.id}"
 
-      { success: true, url: blob.url, key: key, blob_id: blob.id }
+      { success: true, key: key, blob_id: blob.id }
 
     rescue => e
       Rails.logger.error "❌ Image upload failed: #{e.message}"
@@ -73,16 +77,10 @@ class ImageUploadService
   end
 
   # Prepare file from various sources
-  def self.prepare_file(source)
-    if source.respond_to?(:read) # Uploaded file (ActionDispatch::Http::UploadedFile)
+    def self.prepare_file(source)
+      raise ImageUploadError, "Unsupported image source" unless source.respond_to?(:read)
       source
-    elsif source.is_a?(String) && source.start_with?('http')
-      # Download from URL (common in your Android flow)
-      download_from_url(source)
-    else
-      raise ImageUploadError, "Unsupported image source type: #{source.class}"
     end
-  end
 
   def self.download_from_url(url)
     require 'net/http'

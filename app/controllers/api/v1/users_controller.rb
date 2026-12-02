@@ -591,7 +591,7 @@ end
   def verify_firebase_token(id_token)
     return nil if id_token.blank?
     
-    firebase_config = JSON.parse(File.read(Rails.root.join('config/firebase-service-account.json')))
+    firebase_config = JSON.parse(File.read(Rails.root.join('config/firebase_service_account.json')))
     project_id = firebase_config['project_id']
     
     begin

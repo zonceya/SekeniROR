@@ -43,9 +43,12 @@ Rails.application.configure do
 
   # Print deprecation notices to the Rails logger.
   config.active_support.deprecation = :log
-  config.hosts << "api.skoolswap.co.za"
+ # config.hosts << "api.skoolswap.co.za"
    #config.hosts << /[a-z0-9\-]+\.ngrok\-free\.app/
-# config.hosts << "api.skoolswap.online"
+ config.hosts << "api.skoolswap.co.za"
+ config.hosts << "api.skoolswap.online"
+ config.hosts << "skoolswap.online"
+ config.hosts << "www.skoolswap.online"
   config.force_ssl = false 
    # to start cloudfare -- cloudflared tunnel run sekeni-tunnel
 
