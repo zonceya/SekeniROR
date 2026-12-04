@@ -1109,14 +1109,11 @@ end
       # EXISTING HELPERS
       # ================================================================
       
-def with_all_associations(scope)
-  with_images = ActiveStorage::Attachment
-                  .where(record_type: 'Item', name: 'images')
-                  .select(:record_id)
-  scope.includes(:main_category, :sub_category, :gender, :item_condition, :brand, :school, :item_variants, images_attachments: :blob)
-       .where(is_system: true).or(scope.where(id: with_images))
-end
-      
+      def with_all_associations(scope)
+        scope.includes(:main_category, :sub_category, :gender, :item_condition,
+                       :brand, :school, :item_variants, images_attachments: :blob)
+      end
+
       def set_user_context
         @user_school_id = nil
         

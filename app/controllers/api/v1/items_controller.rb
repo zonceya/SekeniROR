@@ -18,11 +18,6 @@ module Api
     item_variants: [:size, :color]
   ).where(deleted: false, status: 'active')
 
-  # Hide items with no images, but keep demo/system items
-  with_images = ActiveStorage::Attachment
-                  .where(record_type: 'Item', name: 'images')
-                  .select(:record_id)
-  items = items.where(is_system: true).or(items.where(id: with_images))
 
         # SEARCH
         if params[:q].present?
@@ -188,8 +183,6 @@ module Api
 
           item = shop.items.new(item_params)
           item.item_type_id = nil
-          item_params[:status] = 'pending'
-          item.status = 'pending'
 
           if item.save
             Rails.logger.info "Item saved successfully: #{item.id}"
@@ -236,7 +229,6 @@ module Api
                 error: "Image upload failed: #{failed.map { |f| f[:error] }.join(', ')}"
               }, status: :unprocessable_entity
             end
-            item.update!(status: 'active')
             image_urls = item.generate_item_image_urls
           end
 
@@ -306,29 +298,6 @@ module Api
         end
       end
 
-      def item_params_for_create
-        params.require(:item).permit(
-          :name, :description,
-          :main_category_id, :sub_category_id,
-          :gender_id, :school_id, :brand_id,
-          :province_id, :location_id, :label, :status,
-          :images,
-          tag_ids: []
-        )
-      end
-
-      def item_params
-        params.require(:item).permit(
-          :name, :description, :price, :quantity,
-          :size_id, :color_id, :item_condition_id,
-          :main_category_id, :sub_category_id,
-          :gender_id, :school_id, :brand_id,
-          :province_id, :location_id, :label, :status,
-          :images,
-          tag_ids: []
-        )
-      end
-      
       def add_images
         item = Item.find_by(id: params[:id], deleted: false)
 
@@ -343,7 +312,7 @@ module Api
           return render json: {
             success: false,
             error: "Not authorized"
-          }, status: :unauthorized
+          }, status: :forbidden
         end
 
         unless params[:images].present?
@@ -372,7 +341,6 @@ module Api
   end
 
   item.reload
-  item.update!(status: 'active') if item.status == 'pending' && item.images.attached?
   image_urls = item.generate_item_image_urls
   invalidate_home_feed_cache(item.school_id)
   render json: {
@@ -389,123 +357,6 @@ rescue => e
           }, status: :internal_server_error
         end
       end
-      def attach_images_by_url
-        item = Item.find_by(id: params[:id], deleted: false)
-
-        if item.nil?
-          return render json: {
-            success: false,
-            error: "Item not found"
-          }, status: :not_found
-        end
-
-        # Check authorization
-        if item.shop.user_id != @current_user.id
-          return render json: {
-            success: false,
-            error: "Not authorized"
-          }, status: :unauthorized
-        end
-
-        # Get image URLs from params
-        image_urls = params[:image_urls] || []
-
-        if image_urls.empty?
-          return render json: {
-            success: false,
-            error: "No image URLs provided"
-          }, status: :unprocessable_entity
-        end
-
-        # Check image limit
-        total_images = item.images.count + image_urls.size
-        if total_images > 3
-          return render json: {
-            success: false,
-            error: "Cannot exceed 3 images total. Current: #{item.images.count}"
-          }, status: :unprocessable_entity
-        end
-
-        # ── ADDED: restrict fetches to our own R2 public host (SSRF guard)
-        allowed_host = begin
-          ENV['R2_PUBLIC_BASE_URL'].present? ? URI.parse(ENV['R2_PUBLIC_BASE_URL']).host : nil
-        rescue URI::InvalidURIError
-          nil
-        end
-
-        attached_images = []
-        failed_images = []
-
-        image_urls.each_with_index do |url, index|
-          begin
-            parsed = URI.parse(url)
-
-            # ── ADDED: host/scheme checks
-            if allowed_host.present? && parsed.host != allowed_host
-              failed_images << { url: url, error: "Host not allowed" }
-              next
-            end
-            if parsed.scheme != 'https'
-              failed_images << { url: url, error: "Only https allowed" }
-              next
-            end
-
-            # Download image from URL
-            downloaded_image = URI.open(url, open_timeout: 5, read_timeout: 10)
-
-            # Generate filename
-            filename = File.basename(parsed.path)
-            if filename.blank? || !filename.include?('.')
-              filename = "image_#{index + 1}.jpg"
-            end
-
-            # Attach to ActiveStorage
-            item.images.attach(
-              io: downloaded_image,
-              filename: filename,
-              content_type: downloaded_image.content_type || "image/jpeg"
-            )
-
-            attached_images << {
-              url: url,
-              filename: filename,
-              id: item.images.last.id
-            }
-
-            Rails.logger.info "✅ Attached image #{index + 1}: #{filename}"
-
-          rescue OpenURI::HTTPError => e
-            error_msg = "HTTP error: #{e.message}"
-            Rails.logger.error "❌ Failed to download image from #{url}: #{error_msg}"
-            failed_images << { url: url, error: error_msg }
-
-          rescue SocketError => e
-            error_msg = "Network error: #{e.message}"
-            Rails.logger.error "❌ Network error for #{url}: #{error_msg}"
-            failed_images << { url: url, error: error_msg }
-
-          rescue => e
-            error_msg = "Unknown error: #{e.message}"
-            Rails.logger.error "❌ Failed to attach image from #{url}: #{error_msg}"
-            failed_images << { url: url, error: error_msg }
-          end
-        end
-
-        # Reload item to get fresh image associations
-        item.reload
-
-        render json: {
-          success: true,
-          message: "Attached #{attached_images.size} images",
-          attached_count: attached_images.size,
-          failed_count: failed_images.size,
-          attached_images: attached_images,
-          failed_images: failed_images,
-          total_images: item.images.count,
-          images: item.generate_item_image_urls   # ── CHANGED
-        }, status: :ok
-      end
-
       def remove_image
         item = Item.find_by(id: params[:id], deleted: false)
 
@@ -514,7 +365,7 @@ rescue => e
         end
 
         if item.shop.user_id != @current_user.id
-          return render json: { error: "Not authorized" }, status: :unauthorized
+          return render json: { error: "Not authorized" }, status: :forbidden
         end
 
         image_attachment = item.images.find_by(id: params[:image_id])
@@ -524,7 +375,6 @@ rescue => e
         end
 
         image_attachment.purge
-        ImageUploadService.clear_record_image_cache(item, :images)
         invalidate_home_feed_cache(item.school_id)
         render json: {
           success: true,
@@ -539,7 +389,7 @@ rescue => e
           return render json: {
             success: false,
             error: "Not authorized"
-          }, status: :unauthorized
+          }, status: :forbidden
         end
 
         begin
@@ -850,7 +700,7 @@ rescue => e
           return render json: {
             success: false,
             error: "Not authorized"
-          }, status: :unauthorized
+          }, status: :forbidden
         end
 
         if @item.update(deleted: true)
@@ -872,7 +722,7 @@ rescue => e
           return render json: {
             success: false,
             error: "Not authorized"
-          }, status: :unauthorized
+          }, status: :forbidden
         end
 
         if @item.update(status: 'sold')
@@ -969,6 +819,29 @@ rescue => e
 
       private
 
+      def item_params_for_create
+        params.require(:item).permit(
+          :name, :description,
+          :main_category_id, :sub_category_id,
+          :gender_id, :school_id, :brand_id,
+          :province_id, :location_id, :label, :status,
+          :images,
+          tag_ids: []
+        )
+      end
+
+      def item_params
+        params.require(:item).permit(
+          :name, :description, :price, :quantity,
+          :size_id, :color_id, :item_condition_id,
+          :main_category_id, :sub_category_id,
+          :gender_id, :school_id, :brand_id,
+          :province_id, :location_id, :label, :status,
+          :images,
+          tag_ids: []
+        )
+      end
+      
       def track_item_view(item)
         UserItemView.track(
           @current_user&.id,
@@ -1084,7 +957,7 @@ end
           :size_id, :color_id, :item_condition_id,
           :main_category_id, :sub_category_id,
           :gender_id, :school_id, :brand_id,
-          :province_id, :location_id, :label, :status,
+          :province_id, :location_id, :label,
           tag_ids: []
         )
       end
@@ -1126,9 +999,6 @@ end
           updated_at: item.updated_at
         }
       end
-
-      # ── DELETED: generate_item_image_urls (now on the Item model)
-      # ── DELETED: generate_presigned_url (now on the Item model)
     end
   end
 end
