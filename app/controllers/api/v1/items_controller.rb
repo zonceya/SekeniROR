@@ -678,6 +678,7 @@ rescue => e
             condition: primary_variant&.condition&.as_json(only: [:id, :name]),
             tags: @item.tags.map { |tag| { id: tag.id, name: tag.name } },
             images: @item.all_image_urls,
+            images_detail: @item.generate_item_image_urls,
             variants: @item.item_variants.where(is_active: true).map do |variant|
               {
                 id: variant.id,
