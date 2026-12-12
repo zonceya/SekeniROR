@@ -12,7 +12,7 @@ module SekeniRor
     config.load_defaults 8.0
     config.active_job.queue_adapter = :sidekiq
     config.after_initialize do
-      if Rails.env.development?
+    if Rails.env.development? && defined?(Rails::Server)
         # Run every minute for testing
         ExpireHoldsJob.set(wait: 1.minute).perform_later
       end

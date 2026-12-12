@@ -431,9 +431,11 @@ module Api
             sub_category_id: sub_category_id,
             min_price: min_price,
             max_price: max_price,
-            excluded_ids: get_excluded_ids
+            # Browsing a category the user tapped on purpose: do not hide items
+            # they already viewed/favourited (that only makes sense for discovery feeds).
+            excluded_ids: []
           )
-          
+
           total_count = tagged_items.size
           paginated_items = tagged_items[(page.to_i - 1) * per_page.to_i, per_page.to_i] || []
           
@@ -983,7 +985,11 @@ end
         favorited_ids = Favorite.where(user_id: @current_user.id).pluck(:item_id)
         purchased_ids = PurchaseHistory.where(user_id: @current_user.id).pluck(:item_id)
         
-        (viewed_ids + favorited_ids + purchased_ids).uniq.first(50)
+        # A user's OWN listings must always stay visible to them (seller + buyer),
+        # even after they have opened them (which records a view).
+        own_ids = Item.where(shop_id: Shop.where(user_id: @current_user.id).select(:id)).pluck(:id)
+
+        ((viewed_ids + favorited_ids + purchased_ids).uniq - own_ids).first(50)
       end
       
       # ================================================================
@@ -1109,14 +1115,11 @@ end
       # EXISTING HELPERS
       # ================================================================
       
-def with_all_associations(scope)
-  with_images = ActiveStorage::Attachment
-                  .where(record_type: 'Item', name: 'images')
-                  .select(:record_id)
-  scope.includes(:main_category, :sub_category, :gender, :item_condition, :brand, :school, :item_variants, images_attachments: :blob)
-       .where(is_system: true).or(scope.where(id: with_images))
-end
-      
+      def with_all_associations(scope)
+        scope.includes(:main_category, :sub_category, :gender, :item_condition,
+                       :brand, :school, :item_variants, images_attachments: :blob)
+      end
+
       def set_user_context
         @user_school_id = nil
         
