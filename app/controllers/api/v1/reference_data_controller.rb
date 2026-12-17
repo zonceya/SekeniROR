@@ -1,4 +1,4 @@
-module Api
+﻿module Api
   module V1
     class ReferenceDataController < ApplicationController
       skip_before_action :verify_authenticity_token
@@ -54,7 +54,7 @@ module Api
             brands: Brand.all.map { |b| { id: b.id, name: b.name } },
             conditions: ItemCondition.all.map { |c| { id: c.id, name: c.name, description: c.description } },
             provinces: Province.all.order(:name).map { |p| { id: p.id, name: p.name } },
-            towns: Town.all.map { |t| { id: t.id, name: t.name, province_id: t.province_id } },
+            towns: Town.includes(:merged_into).map { |t| { id: t.id, name: t.name, former_names: t.former_names, display_name: t.display_name, merged_into_id: t.merged_into_id, province_id: t.province_id } },
             schools: schools.map { |s| 
               {
                 id: s.id,
@@ -92,3 +92,4 @@ module Api
     end
   end
 end
+
