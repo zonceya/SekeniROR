@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_23_120000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_17_205000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -664,6 +664,9 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_23_120000) do
     t.integer "province_id"
     t.datetime "created_at", precision: nil, default: -> { "CURRENT_TIMESTAMP" }
     t.datetime "updated_at", precision: nil, default: -> { "CURRENT_TIMESTAMP" }
+    t.text "former_names"
+    t.integer "merged_into_id"
+    t.index ["merged_into_id"], name: "index_towns_on_merged_into_id"
   end
 
   create_table "transactions", primary_key: "transaction_id", id: { type: :string, limit: 64 }, force: :cascade do |t|
@@ -847,6 +850,7 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_23_120000) do
   add_foreign_key "stock_movements", "item_variants"
   add_foreign_key "sub_categories", "main_categories"
   add_foreign_key "towns", "provinces", name: "towns_province_id_fkey", on_delete: :nullify
+  add_foreign_key "towns", "towns", column: "merged_into_id"
   add_foreign_key "transactions", "orders", name: "transactions_order_id_fk", on_delete: :cascade
   add_foreign_key "user_item_views", "items"
   add_foreign_key "user_item_views", "users"
