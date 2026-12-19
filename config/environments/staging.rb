@@ -51,10 +51,9 @@ Rails.application.configure do
   config.action_mailer.raise_delivery_errors = true
   config.action_mailer.perform_caching = false
   config.action_mailer.default_url_options = {
-    host: ENV.fetch("STAGING_HOST", "api-staging.skoolswap.co.za"),
+    host: "api.skoolswap.co.za",
     protocol: "https"
   }
-
   # === ACTION CABLE ===
   config.action_cable.mount_path = nil
   config.action_cable.url = nil
@@ -68,7 +67,8 @@ Rails.application.configure do
 
   # === HOST AUTHORIZATION (Rails 7.1+) ===
   # Reject requests to unknown hostnames — prevents host-header attacks.
-  config.hosts << ENV.fetch("STAGING_HOST", "api-staging.skoolswap.co.za")
+  config.hosts << "api.skoolswap.co.za"
+  config.hosts << "api-staging.skoolswap.co.za"
   # Allow localhost for direct curl tests on the Ubuntu box:
   config.hosts << "localhost"
   config.hosts << "127.0.0.1"
