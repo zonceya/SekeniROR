@@ -526,13 +526,12 @@ end
     # ==================== ACCOUNT MANAGEMENT ====================
 
   # POST /api/v1/users/disable
-  def disable
-    Rails.logger.debug "Disabling user with ID #{@current_user.id}"
-    if @current_user.soft_delete
-      render json: { message: "User has been disabled." }, status: :ok
-    else
-      render json: { error: "Unable to disable user." }, status: :unprocessable_entity
-    end
+   def disable
+    AccountDeletionService.new(@current_user).call
+    render json: { success: true, message: "Your account has been permanently deleted." }, status: :ok
+  rescue => e
+    Rails.logger.error "Account deletion failed for user #{@current_user&.id}: #{e.class}: #{e.message}"
+    render json: { success: false, message: "We could not delete your account. Please try again or contact support." }, status: :internal_server_error
   end
 
   # PUT /api/v1/users/reactivate
