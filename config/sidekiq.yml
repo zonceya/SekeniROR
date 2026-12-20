@@ -1,10 +1,8 @@
-:schedule:
-  expire_holds:
-    cron: "*/1 * * * *"  # Every 5 minutes
-    class: "ExpireHoldsJob"
-    queue: critical
-    description: "Expire holds and cancel associated orders"
+:concurrency: 5
 
 :queues:
   - critical
   - default
+  - mailers
+  - active_storage_analysis
+  - active_storage_purge
