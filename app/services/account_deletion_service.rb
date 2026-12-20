@@ -15,7 +15,8 @@ class AccountDeletionService
     "user_sessions" => "user_id", "user_schools" => "user_id", "notifications" => "user_id",
     "favorites" => "user_id", "holds" => "user_id", "user_item_views" => "user_id",
     "purchase_history" => "user_id", "user_ratings" => "user_id", "seller_archive" => "user_id",
-    "profiles" => "user_id", "digital_wallets" => "user_id", "chat_messages" => "sender_id"
+    "profiles" => "user_id", "digital_wallets" => "user_id", "chat_messages" => "sender_id",
+    "application_logs" => "user_id"
   }.freeze
 
   # Rows that belong to one listing
@@ -36,7 +37,11 @@ class AccountDeletionService
     {
       user: { id: @user.id, email: @user.email, role: @user.role },
       listings: items.size,
+      attached_photos: (items + Shop.where(user_id: @user.id).to_a + [@user]).sum { |r| attachments(r)&.count.to_i },
       photo_files: removable_keys(items.flat_map { |i| photo_urls(i) }, items.map(&:id)),
+      photos_left_alone: items.flat_map { |i| photo_urls(i) }.uniq.reject do |u|
+        u.start_with?(base_url) && removable_keys([u], items.map(&:id)).any?
+      end,
       rows: USER_ROWS.each_with_object({}) { |(t, c), h| n = count_rows(t, c, @user.id); h[t] = n if n.positive? },
       other_tables_with_this_user: other_tables
     }
@@ -146,14 +151,20 @@ class AccountDeletionService
 
   # A UUID listing cannot be matched safely when record_id is a number column:
   # it could match somebody else's photo. In that case leave attachments alone.
-  def detach_files(record)
+  def attachments(record)
     id_type = record.class.columns_hash["id"].type
     link_type = ActiveStorage::Attachment.columns_hash["record_id"].type
     number = %i[integer bigint]
     safe = link_type == :string || id_type == link_type || (number.include?(id_type) && number.include?(link_type))
     return unless safe
 
-    links = ActiveStorage::Attachment.where(record_type: record.class.name, record_id: record.id)
+    ActiveStorage::Attachment.where(record_type: record.class.name, record_id: record.id)
+  end
+
+  def detach_files(record)
+    links = attachments(record)
+    return unless links
+
     @blob_ids.concat(links.pluck(:blob_id))
     links.delete_all
   end
