@@ -48,11 +48,29 @@ Rails.application.configure do
 
   # === ACTION MAILER ===
   # Set real host for staging links — not example.com
+  # === ACTION MAILER ===
+  # Sends email through Mailgun, like development.rb.
+  # The SMTP_* and DEFAULT_FROM_* values come from the server's settings.
   config.action_mailer.raise_delivery_errors = true
   config.action_mailer.perform_caching = false
   config.action_mailer.default_url_options = {
     host: "api.skoolswap.co.za",
     protocol: "https"
+  }
+  config.action_mailer.delivery_method = :smtp
+  config.action_mailer.smtp_settings = {
+    address: ENV["SMTP_ADDRESS"],
+    port: ENV["SMTP_PORT"],
+    domain: ENV["SMTP_DOMAIN"],
+    user_name: ENV["SMTP_USERNAME"],
+    password: ENV["SMTP_PASSWORD"],
+    authentication: "plain",
+    enable_starttls_auto: true,
+    open_timeout: 30,
+    read_timeout: 30
+  }
+  config.action_mailer.default_options = {
+    from: "#{ENV['DEFAULT_FROM_NAME']} <#{ENV['DEFAULT_FROM_EMAIL']}>"
   }
   # === ACTION CABLE ===
   config.action_cable.mount_path = nil
