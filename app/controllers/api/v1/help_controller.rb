@@ -31,11 +31,8 @@ module Api
           }, status: :bad_request
         end
 
-        # ✅ ACTUALLY SEND THE EMAIL
-        HelpMailer.support_request(@current_user, subject, description).deliver_now
-
-        # ✅ Send auto-reply to user
-        HelpMailer.auto_reply(@current_user, subject).deliver_now
+        HelpMailer.support_request(@current_user, subject, description).deliver_later
+        HelpMailer.auto_reply(@current_user, subject).deliver_later
 
         render json: {
           success: true,
