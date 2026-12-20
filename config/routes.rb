@@ -141,7 +141,7 @@ Rails.application.routes.draw do
       
       get 'users/profile', to: 'users#profile'
       put 'users/update_mobile', to: 'users#update_mobile'
-      post 'users/disable', to: 'users#disable'
+      delete 'users/disable', to: 'users#disable'
       put 'users/reactivate', to: 'users#reactivate'
       get 'users/:user_id/ratings', to: 'users#user_ratings'
       put 'users/update_profile_picture', to: 'users#update_profile_picture'
